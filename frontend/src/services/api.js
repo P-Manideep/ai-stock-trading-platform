@@ -17,16 +17,31 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && localStorage.getItem('token')) {
+      localStorage.removeItem('token')
+      if (!window.location.pathname.includes('/login')) {
+        window.location.href = '/login'
+      }
+    }
+    return Promise.reject(error)
+  }
+)
+
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   login: (data) => api.post('/auth/login', data),
-  verifyOTP: (data) => api.post('/auth/verify-otp', data),
-  resendOTP: (data) => api.post('/auth/resend-otp', data),
+  me: () => api.get('/auth/me'),
+  updateProfile: (data) => api.put('/auth/me', data),
 }
 
 export const stockAPI = {
-  search: (query) => api.get(`/stocks/search?q=${query}`),
+  search: (query) => api.get('/stocks/search', { params: { q: query } }),
   getPrice: (symbol) => api.get(`/stocks/price/${symbol}`),
+  getHistory: (symbol, timeframe = '1M') =>
+    api.get(`/stocks/history/${symbol}`, { params: { timeframe } }),
   getTrending: () => api.get('/stocks/trending'),
   getGainers: () => api.get('/stocks/gainers'),
   getLosers: () => api.get('/stocks/losers'),
@@ -51,12 +66,12 @@ export const watchlistAPI = {
   remove: (id) => api.delete(`/watchlist/${id}`),
   getAlerts: () => api.get('/watchlist/alerts'),
   createAlert: (data) => api.post('/watchlist/alerts', null, { params: data }),
-  deleteAlert: (id) => api.delete(`/watchlist/alerts/${id}`)
+  deleteAlert: (id) => api.delete(`/watchlist/alerts/${id}`),
 }
 
 export const newsAPI = {
   getStockNews: (symbol) => api.get(`/stocks/${symbol}/news`),
-  getMarketNews: () => api.get('/stocks/market/news')
+  getMarketNews: () => api.get('/stocks/market/news'),
 }
 
 export default api

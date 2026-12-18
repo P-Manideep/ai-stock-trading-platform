@@ -1,21 +1,34 @@
+import os
+from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .database import engine, Base
-from .routes import auth_routes, stock_routes, portfolio_routes, prediction_routes, admin_routes
-from .routes import auth_routes, stock_routes, portfolio_routes, prediction_routes, admin_routes, watchlist_routes
-
+from .database import Base, engine
+from .routes import (
+    admin_routes,
+    auth_routes,
+    portfolio_routes,
+    prediction_routes,
+    stock_routes,
+    watchlist_routes,
+)
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Stock Trading Simulator API",
     description="Real-time stock trading with AI predictions",
-    version="1.0.0"
+    version="1.1.0",
 )
+
+raw_origins = os.getenv(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+)
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,10 +46,14 @@ app.include_router(watchlist_routes.router, prefix="/watchlist", tags=["Watchlis
 def root():
     return {
         "message": "Stock Trading Simulator API",
-        "version": "1.0.0",
-        "docs": "/docs"
+        "version": "1.1.0",
+        "docs": "/docs",
     }
+
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy", "timestamp": "2024"}
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }

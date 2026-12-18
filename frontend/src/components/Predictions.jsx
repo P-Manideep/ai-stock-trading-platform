@@ -18,6 +18,7 @@ export default function Predictions({ symbol }) {
       setPrediction(response.data)
     } catch (error) {
       console.error('Error loading prediction:', error)
+      setPrediction(null)
     } finally {
       setLoading(false)
     }
@@ -40,6 +41,11 @@ export default function Predictions({ symbol }) {
     )
   }
 
+  const expectedChangePct =
+    prediction.current_price > 0
+      ? (((prediction.predicted_price - prediction.current_price) / prediction.current_price) * 100).toFixed(2)
+      : '0.00'
+
   const getTrendIcon = () => {
     if (prediction.trend?.includes('UP')) return <TrendingUp className="w-6 h-6" />
     if (prediction.trend?.includes('DOWN')) return <TrendingDown className="w-6 h-6" />
@@ -59,7 +65,7 @@ export default function Predictions({ symbol }) {
   }
 
   return (
-    <motion.div 
+    <motion.div
       className="card p-6"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
@@ -69,7 +75,6 @@ export default function Predictions({ symbol }) {
         <h2 className="text-xl font-bold">AI Analysis for {symbol}</h2>
       </div>
 
-      {/* Price Prediction */}
       <div className="grid grid-cols-2 gap-4 mb-4">
         <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/30">
           <p className="text-sm text-gray-400 mb-1">Current Price</p>
@@ -86,7 +91,6 @@ export default function Predictions({ symbol }) {
         </div>
       </div>
 
-      {/* Trend & Signal */}
       <div className={`flex items-center justify-between p-4 rounded-lg border mb-4 ${getTrendColor()}`}>
         <div className="flex items-center gap-3">
           {getTrendIcon()}
@@ -97,13 +101,10 @@ export default function Predictions({ symbol }) {
         </div>
         <div className="text-right">
           <p className="text-sm text-gray-400">Expected Change</p>
-          <p className="font-bold text-lg">
-            {((prediction.predicted_price - prediction.current_price) / prediction.current_price * 100).toFixed(2)}%
-          </p>
+          <p className="font-bold text-lg">{expectedChangePct}%</p>
         </div>
       </div>
 
-      {/* Trading Signal */}
       {prediction.signal && (
         <div className={`p-4 rounded-lg border ${getSignalColor(prediction.signal.recommendation)}`}>
           <div className="flex items-center justify-between mb-3">
@@ -113,7 +114,7 @@ export default function Predictions({ symbol }) {
             </div>
             <span className="badge badge-info">{prediction.signal.confidence}% Confidence</span>
           </div>
-          
+
           {prediction.signal.signals && prediction.signal.signals.length > 0 && (
             <div className="space-y-1">
               {prediction.signal.signals.map((signal, idx) => (
@@ -127,7 +128,6 @@ export default function Predictions({ symbol }) {
         </div>
       )}
 
-      {/* Technical Indicators */}
       {prediction.technical_indicators && (
         <div className="mt-4 grid grid-cols-3 gap-3">
           <div className="bg-[#0a0e27] p-3 rounded-lg border border-[#2d3561]">
@@ -139,7 +139,7 @@ export default function Predictions({ symbol }) {
               {prediction.technical_indicators.rsi?.toFixed(1)}
             </p>
             <p className="text-xs text-gray-500">
-              {prediction.technical_indicators.rsi < 30 ? 'Oversold' : 
+              {prediction.technical_indicators.rsi < 30 ? 'Oversold' :
                prediction.technical_indicators.rsi > 70 ? 'Overbought' : 'Neutral'}
             </p>
           </div>

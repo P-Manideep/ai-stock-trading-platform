@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { User, Mail, Phone, Calendar, Edit2, Save, X, TrendingUp, Award, DollarSign } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { portfolioAPI } from '../services/api'
+import { authAPI, portfolioAPI } from '../services/api'
 
-export default function UserProfile({ user, onClose }) {
+export default function UserProfile({ user, onUserUpdated, onClose }) {
   const [isEditing, setIsEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [stats, setStats] = useState(null)
   const [editData, setEditData] = useState({
-    username: user?.username || '',
     email: user?.email || '',
     mobile: user?.mobile || ''
   })
@@ -23,12 +23,12 @@ export default function UserProfile({ user, onClose }) {
         portfolioAPI.getValue(),
         portfolioAPI.getTransactions()
       ])
-      
+
       const totalTrades = transRes.data.length
       const buyTrades = transRes.data.filter(t => t.transaction_type === 'BUY').length
       const sellTrades = transRes.data.filter(t => t.transaction_type === 'SELL').length
       const totalVolume = transRes.data.reduce((sum, t) => sum + t.total_amount, 0)
-      
+
       setStats({
         totalValue: valueRes.data.total_value,
         cashBalance: valueRes.data.cash_balance,
@@ -43,25 +43,42 @@ export default function UserProfile({ user, onClose }) {
     }
   }
 
-  const handleSave = () => {
-    toast.success('Profile updated!', {
-      style: {
-        background: '#1a1f3a',
-        color: '#fff',
-        border: '1px solid #10b981',
-      }
-    })
-    setIsEditing(false)
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const res = await authAPI.updateProfile({
+        email: editData.email || null,
+        mobile: editData.mobile || null
+      })
+      if (onUserUpdated) onUserUpdated(res.data)
+      toast.success('Profile updated!', {
+        style: {
+          background: '#1a1f3a',
+          color: '#fff',
+          border: '1px solid #10b981',
+        }
+      })
+      setIsEditing(false)
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update profile', {
+        style: {
+          background: '#1a1f3a',
+          color: '#fff',
+          border: '1px solid #ef4444',
+        }
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <motion.div 
+      <motion.div
         className="bg-[#1a1f3a] rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto border border-[#2d3561]"
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
       >
-        {/* Header */}
         <div className="relative h-32 bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 rounded-t-2xl">
           <button
             onClick={onClose}
@@ -71,19 +88,14 @@ export default function UserProfile({ user, onClose }) {
           </button>
         </div>
 
-        {/* Profile Picture */}
         <div className="px-8 -mt-16">
           <div className="relative inline-block">
             <div className="w-32 h-32 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full border-4 border-[#1a1f3a] flex items-center justify-center">
               <User className="w-16 h-16 text-white" />
             </div>
-            <button className="absolute bottom-0 right-0 p-2 bg-blue-500 rounded-full hover:bg-blue-600 transition">
-              <Edit2 className="w-4 h-4 text-white" />
-            </button>
           </div>
         </div>
 
-        {/* Profile Info */}
         <div className="px-8 py-6">
           <div className="flex justify-between items-start mb-6">
             <div>
@@ -102,10 +114,11 @@ export default function UserProfile({ user, onClose }) {
               <div className="flex gap-2">
                 <button
                   onClick={handleSave}
-                  className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition"
+                  disabled={saving}
+                  className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 transition"
                 >
                   <Save className="w-4 h-4" />
-                  Save
+                  {saving ? 'Saving...' : 'Save'}
                 </button>
                 <button
                   onClick={() => setIsEditing(false)}
@@ -118,7 +131,6 @@ export default function UserProfile({ user, onClose }) {
             )}
           </div>
 
-          {/* Contact Info */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
             <div className="card p-4">
               <div className="flex items-center gap-3 mb-2">
@@ -129,7 +141,7 @@ export default function UserProfile({ user, onClose }) {
                 <input
                   type="email"
                   value={editData.email}
-                  onChange={(e) => setEditData({...editData, email: e.target.value})}
+                  onChange={(e) => setEditData({ ...editData, email: e.target.value })}
                   className="w-full px-3 py-2 bg-[#0a0e27] border border-[#2d3561] rounded-lg text-white"
                 />
               ) : (
@@ -146,7 +158,7 @@ export default function UserProfile({ user, onClose }) {
                 <input
                   type="tel"
                   value={editData.mobile}
-                  onChange={(e) => setEditData({...editData, mobile: e.target.value})}
+                  onChange={(e) => setEditData({ ...editData, mobile: e.target.value })}
                   className="w-full px-3 py-2 bg-[#0a0e27] border border-[#2d3561] rounded-lg text-white"
                 />
               ) : (
@@ -173,7 +185,6 @@ export default function UserProfile({ user, onClose }) {
             </div>
           </div>
 
-          {/* Trading Stats */}
           {stats && (
             <div>
               <h2 className="text-xl font-bold text-white mb-4">Trading Statistics</h2>

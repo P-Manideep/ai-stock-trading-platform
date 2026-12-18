@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts'
+import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { stockAPI, watchlistAPI } from '../services/api'
@@ -12,50 +12,27 @@ export default function StockChart({ symbol }) {
   const [timeframe, setTimeframe] = useState('1M')
 
   useEffect(() => {
+    let active = true
+    const loadChartData = async () => {
+      setLoading(true)
+      try {
+        const [priceRes, historyRes] = await Promise.all([
+          stockAPI.getPrice(symbol),
+          stockAPI.getHistory(symbol, timeframe).catch(() => ({ data: { history: [] } }))
+        ])
+        if (!active) return
+        setStockInfo(priceRes.data)
+        const historyPoints = historyRes.data?.history || []
+        setData(historyPoints)
+      } catch (error) {
+        console.error('Error loading chart:', error)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
     loadChartData()
-  }, [symbol])
-
-  const loadStockPrice = async () => {
-    try {
-      const response = await stockAPI.getPrice(symbol)
-      setStockInfo(response.data)
-    } catch (error) {
-      console.error('Error loading price:', error)
-    }
-  }
-
-  const loadChartData = async () => {
-    setLoading(true)
-    try {
-      await loadStockPrice()
-      const mockData = generateMockData(30)
-      setData(mockData)
-    } catch (error) {
-      console.error('Error loading chart:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const generateMockData = (days) => {
-    const data = []
-    let price = 150 + Math.random() * 50
-    const now = new Date()
-
-    for (let i = days; i >= 0; i--) {
-      const date = new Date(now)
-      date.setDate(date.getDate() - i)
-      
-      price = price + (Math.random() - 0.5) * 10
-      
-      data.push({
-        date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        price: parseFloat(price.toFixed(2)),
-        volume: Math.floor(Math.random() * 10000000)
-      })
-    }
-    return data
-  }
+    return () => { active = false }
+  }, [symbol, timeframe])
 
   const addToWatchlist = async () => {
     try {
@@ -103,12 +80,12 @@ export default function StockChart({ symbol }) {
   }
 
   return (
-    <motion.div 
+    <motion.div
       className="card p-6"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
           <Activity className="w-6 h-6 text-blue-400" />
           <div>
@@ -126,9 +103,8 @@ export default function StockChart({ symbol }) {
             )}
           </div>
         </div>
-        
+
         <div className="flex items-center gap-3">
-          {/* Watchlist Button */}
           <button
             onClick={addToWatchlist}
             className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 text-yellow-400 rounded-lg hover:bg-yellow-500/20 border border-yellow-500/30 transition"
@@ -137,7 +113,6 @@ export default function StockChart({ symbol }) {
             <span className="hidden md:inline">Add to Watchlist</span>
           </button>
 
-          {/* Timeframe Buttons */}
           <div className="flex gap-2">
             {['1D', '1W', '1M', '3M', '1Y'].map((tf) => (
               <button
@@ -155,55 +130,69 @@ export default function StockChart({ symbol }) {
           </div>
         </div>
       </div>
-      
-      <ResponsiveContainer width="100%" height={320}>
-        <AreaChart data={data}>
-          <defs>
-            <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-              <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#2d3561" />
-          <XAxis 
-            dataKey="date" 
-            tick={{ fill: '#9ca3af', fontSize: 12 }}
-            stroke="#2d3561"
-          />
-          <YAxis 
-            tick={{ fill: '#9ca3af', fontSize: 12 }}
-            stroke="#2d3561"
-            domain={['auto', 'auto']}
-          />
-          <Tooltip content={<CustomTooltip />} />
-          <Area 
-            type="monotone" 
-            dataKey="price" 
-            stroke="#3b82f6" 
-            strokeWidth={2}
-            fill="url(#colorPrice)"
-            dot={false}
-            activeDot={{ r: 6, fill: '#3b82f6' }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+
+      {data.length > 0 ? (
+        <ResponsiveContainer width="100%" height={320}>
+          <AreaChart data={data}>
+            <defs>
+              <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#2d3561" />
+            <XAxis
+              dataKey="date"
+              tick={{ fill: '#9ca3af', fontSize: 12 }}
+              stroke="#2d3561"
+            />
+            <YAxis
+              tick={{ fill: '#9ca3af', fontSize: 12 }}
+              stroke="#2d3561"
+              domain={['auto', 'auto']}
+            />
+            <Tooltip content={<CustomTooltip />} />
+            <Area
+              type="monotone"
+              dataKey="price"
+              stroke="#3b82f6"
+              strokeWidth={2}
+              fill="url(#colorPrice)"
+              dot={false}
+              activeDot={{ r: 6, fill: '#3b82f6' }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      ) : (
+        <div className="h-[320px] flex items-center justify-center text-gray-500">
+          Historical chart data temporarily unavailable
+        </div>
+      )}
 
       <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-[#2d3561]">
         <div>
           <p className="text-xs text-gray-500">Open</p>
-          <p className="text-sm font-semibold text-white">${stockInfo?.price?.toFixed(2)}</p>
+          <p className="text-sm font-semibold text-white">
+            ${(stockInfo?.open ?? stockInfo?.price)?.toFixed(2)}
+          </p>
         </div>
         <div>
           <p className="text-xs text-gray-500">High</p>
-          <p className="text-sm font-semibold text-green-400">${(stockInfo?.price * 1.02)?.toFixed(2)}</p>
+          <p className="text-sm font-semibold text-green-400">
+            ${(stockInfo?.high ?? stockInfo?.price)?.toFixed(2)}
+          </p>
         </div>
         <div>
           <p className="text-xs text-gray-500">Low</p>
-          <p className="text-sm font-semibold text-red-400">${(stockInfo?.price * 0.98)?.toFixed(2)}</p>
+          <p className="text-sm font-semibold text-red-400">
+            ${(stockInfo?.low ?? stockInfo?.price)?.toFixed(2)}
+          </p>
         </div>
         <div>
           <p className="text-xs text-gray-500">Volume</p>
-          <p className="text-sm font-semibold text-white">{(stockInfo?.volume / 1000000)?.toFixed(2)}M</p>
+          <p className="text-sm font-semibold text-white">
+            {((stockInfo?.volume || 0) / 1000000).toFixed(2)}M
+          </p>
         </div>
       </div>
     </motion.div>

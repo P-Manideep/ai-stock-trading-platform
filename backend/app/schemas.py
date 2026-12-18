@@ -1,31 +1,49 @@
-from pydantic import BaseModel, EmailStr, field_validator
+import re
 from datetime import datetime
 from typing import Optional
-import re
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
 
 class UserCreate(BaseModel):
-    username: str
+    username: str = Field(..., min_length=3, max_length=50)
     email: Optional[EmailStr] = None
     mobile: Optional[str] = None
-    password: str
-    
-    @field_validator('mobile')
+    password: str = Field(..., min_length=6, max_length=72)
+
+    @field_validator("mobile")
+    @classmethod
     def validate_mobile(cls, v):
-        if v and not re.match(r'^\+?1?\d{10,14}$', v):
-            raise ValueError('Invalid mobile number format')
+        if v and not re.match(r"^\+?\d{10,14}$", v):
+            raise ValueError("Invalid mobile number format")
         return v
+
+
+class UserProfileUpdate(BaseModel):
+    email: Optional[EmailStr] = None
+    mobile: Optional[str] = None
+
+    @field_validator("mobile")
+    @classmethod
+    def validate_mobile(cls, v):
+        if v and not re.match(r"^\+?\d{10,14}$", v):
+            raise ValueError("Invalid mobile number format")
+        return v
+
 
 class UserLogin(BaseModel):
     identifier: str
     password: str
 
+
 class OTPRequest(BaseModel):
     identifier: str
     otp_type: str
 
+
 class OTPVerify(BaseModel):
     identifier: str
     otp_code: str
+
 
 class UserResponse(BaseModel):
     id: int
@@ -34,10 +52,11 @@ class UserResponse(BaseModel):
     mobile: Optional[str]
     cash_balance: float
     is_verified: bool
+    is_admin: bool = False
     created_at: datetime
-    
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class PortfolioItem(BaseModel):
     symbol: str
@@ -47,13 +66,14 @@ class PortfolioItem(BaseModel):
     total_value: Optional[float] = None
     profit_loss: Optional[float] = None
     profit_loss_percent: Optional[float] = None
-    
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class TradeRequest(BaseModel):
-    symbol: str
-    quantity: int
+    symbol: str = Field(..., min_length=1, max_length=15)
+    quantity: int = Field(..., gt=0, le=100000)
+
 
 class TransactionResponse(BaseModel):
     id: int
@@ -63,17 +83,24 @@ class TransactionResponse(BaseModel):
     price: float
     total_amount: float
     timestamp: datetime
-    
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class StockPrice(BaseModel):
     symbol: str
+    name: Optional[str] = None
+    sector: Optional[str] = None
+    exchange: Optional[str] = None
     price: float
+    open: Optional[float] = None
+    high: Optional[float] = None
+    low: Optional[float] = None
     change: float
     change_percent: float
     volume: int
     timestamp: datetime
+
 
 class StockPredictionResponse(BaseModel):
     symbol: str
@@ -82,14 +109,15 @@ class StockPredictionResponse(BaseModel):
     confidence: float
     trend: str
     prediction_date: datetime
-    
-    class Config:
-        from_attributes = True
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class Token(BaseModel):
     access_token: str
     token_type: str
     user: UserResponse
+
 
 class TokenData(BaseModel):
     username: Optional[str] = None

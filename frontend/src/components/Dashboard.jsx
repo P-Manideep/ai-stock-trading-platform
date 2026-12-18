@@ -1,27 +1,24 @@
-import { useState, useEffect, lazy, Suspense, memo } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense, memo } from 'react'
 import { motion } from 'framer-motion'
 import { Toaster } from 'react-hot-toast'
-import { portfolioAPI, stockAPI } from '../services/api'
-import { TrendingUp, LogOut, Wallet, Activity, BarChart3, User } from 'lucide-react'
+import { authAPI, portfolioAPI, stockAPI } from '../services/api'
+import { TrendingUp, LogOut, Wallet, Activity, BarChart3, User, Search } from 'lucide-react'
 import UserProfile from './UserProfile'
 import Watchlist from './Watchlist'
 import NewsPanel from './NewsPanel'
 import MarketMovers from './MarketMovers'
 
-// Lazy load heavy components
 const Portfolio = lazy(() => import('./Portfolio'))
 const TradingPanel = lazy(() => import('./TradingPanel'))
 const StockChart = lazy(() => import('./StockChart'))
 const Predictions = lazy(() => import('./Predictions'))
 
-// Loading skeleton component
-const LoadingSkeleton = ({ height = "h-64" }) => (
+const LoadingSkeleton = ({ height = 'h-64' }) => (
   <div className="card p-6">
     <div className={`skeleton ${height} w-full rounded`}></div>
   </div>
 )
 
-// Memoized trending stock button
 const TrendingStockButton = memo(({ stock, isSelected, onSelect, index }) => (
   <motion.button
     onClick={() => onSelect(stock.symbol)}
@@ -54,62 +51,113 @@ export default function Dashboard({ token, onLogout }) {
   const [loading, setLoading] = useState(true)
   const [analytics, setAnalytics] = useState(null)
   const [showProfile, setShowProfile] = useState(false)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState([])
   const [currentUser, setCurrentUser] = useState({
     username: 'Trader',
-    email: 'trader@example.com',
-    mobile: '+1234567890',
-    created_at: new Date(),
+    email: '',
+    mobile: '',
+    created_at: new Date().toISOString(),
     cash_balance: 10000
   })
 
-  useEffect(() => {
-    loadDashboardData()
-    // Reduced refresh rate to 60 seconds for better performance
-    const interval = setInterval(loadDashboardData, 60000)
-    return () => clearInterval(interval)
-  }, [])
-
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
-      const [valueRes, trendingRes, analyticsRes] = await Promise.all([
+      const [meRes, valueRes, trendingRes, analyticsRes] = await Promise.all([
+        authAPI.me().catch(() => null),
         portfolioAPI.getValue(),
         stockAPI.getTrending(),
         portfolioAPI.getAnalytics().catch(() => null)
       ])
+      if (meRes?.data) setCurrentUser(meRes.data)
       setPortfolioValue(valueRes.data)
       setTrendingStocks(trendingRes.data.stocks || [])
       if (analyticsRes) setAnalytics(analyticsRes.data)
-      
-      // Update user cash balance
-      setCurrentUser(prev => ({
-        ...prev,
-        cash_balance: valueRes.data.cash_balance
-      }))
     } catch (error) {
       console.error('Error loading dashboard:', error)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  const refreshData = () => {
+  useEffect(() => {
     loadDashboardData()
+    const interval = setInterval(loadDashboardData, 60000)
+    return () => clearInterval(interval)
+  }, [loadDashboardData])
+
+  useEffect(() => {
+    const q = searchQuery.trim()
+    if (!q) {
+      setSearchResults([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await stockAPI.search(q)
+        setSearchResults(res.data.results || [])
+      } catch {
+        setSearchResults([])
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  const refreshData = useCallback(() => {
+    loadDashboardData()
+    setRefreshTick((t) => t + 1)
+  }, [loadDashboardData])
+
+  const handleSelectSearch = (symbol) => {
+    setSelectedStock(symbol)
+    setSearchQuery('')
+    setSearchResults([])
   }
 
   return (
     <div className="min-h-screen bg-[#0a0e27]">
       <Toaster position="top-right" />
-      
+
       {/* Header */}
       <nav className="bg-[#1a1f3a] border-b border-[#2d3561] sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-wrap justify-between items-center gap-4">
             <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
               AI Stock Trading Platform
             </h1>
-            <div className="flex items-center gap-4">
+
+            {/* Stock Search */}
+            <div className="relative w-full sm:w-64">
+              <div className="flex items-center bg-[#0a0e27] border border-[#2d3561] rounded-lg px-3 py-2">
+                <Search className="w-4 h-4 text-gray-400 mr-2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search stocks (e.g. NVDA)..."
+                  className="bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none w-full"
+                />
+              </div>
+              {searchResults.length > 0 && (
+                <div className="absolute left-0 right-0 mt-1 bg-[#1a1f3a] border border-[#2d3561] rounded-lg shadow-xl max-h-60 overflow-y-auto z-50">
+                  {searchResults.map((item) => (
+                    <button
+                      key={item.symbol}
+                      onClick={() => handleSelectSearch(item.symbol)}
+                      className="w-full px-3 py-2 text-left hover:bg-[#2d3561] flex justify-between items-center text-sm"
+                    >
+                      <span className="font-bold text-white">{item.symbol}</span>
+                      <span className="text-gray-400 truncate ml-2">{item.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
               {portfolioValue && (
-                <motion.div 
+                <motion.div
                   className="flex items-center gap-2 bg-green-500/10 px-4 py-2 rounded-lg border border-green-500/30"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -123,17 +171,15 @@ export default function Dashboard({ token, onLogout }) {
                   </div>
                 </motion.div>
               )}
-              
-              {/* Profile Button */}
+
               <button
                 onClick={() => setShowProfile(true)}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20 border border-blue-500/30 transition"
               >
                 <User className="w-5 h-5" />
-                Profile
+                {currentUser.username}
               </button>
-              
-              {/* Logout Button */}
+
               <button
                 onClick={onLogout}
                 className="flex items-center gap-2 px-4 py-2 bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 border border-red-500/30 transition"
@@ -147,10 +193,9 @@ export default function Dashboard({ token, onLogout }) {
       </nav>
 
       <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Stats Cards */}
         {portfolioValue && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <motion.div 
+            <motion.div
               className="card p-6"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -165,7 +210,7 @@ export default function Dashboard({ token, onLogout }) {
               </p>
             </motion.div>
 
-            <motion.div 
+            <motion.div
               className="card p-6"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -180,7 +225,7 @@ export default function Dashboard({ token, onLogout }) {
               </p>
             </motion.div>
 
-            <motion.div 
+            <motion.div
               className="card p-6"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -196,7 +241,7 @@ export default function Dashboard({ token, onLogout }) {
             </motion.div>
 
             {analytics && (
-              <motion.div 
+              <motion.div
                 className="card p-6"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -215,27 +260,23 @@ export default function Dashboard({ token, onLogout }) {
           </div>
         )}
 
-        {/* Main Content */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column */}
           <div className="lg:col-span-2 space-y-6">
             <Suspense fallback={<LoadingSkeleton height="h-80" />}>
               <StockChart symbol={selectedStock} />
             </Suspense>
-            
+
             <Suspense fallback={<LoadingSkeleton height="h-64" />}>
               <TradingPanel selectedStock={selectedStock} onTradeComplete={refreshData} />
             </Suspense>
-            
+
             <Suspense fallback={<LoadingSkeleton height="h-64" />}>
               <Predictions symbol={selectedStock} />
             </Suspense>
           </div>
 
-          {/* Right Column */}
           <div className="space-y-6">
-            {/* Trending Stocks */}
-            <motion.div 
+            <motion.div
               className="card p-6"
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
@@ -257,37 +298,32 @@ export default function Dashboard({ token, onLogout }) {
               </div>
             </motion.div>
 
-            {/* Watchlist */}
             <Suspense fallback={<LoadingSkeleton height="h-64" />}>
               <Watchlist />
             </Suspense>
 
-            {/* Portfolio */}
             <Suspense fallback={<LoadingSkeleton height="h-96" />}>
-              <Portfolio onRefresh={refreshData} />
+              <Portfolio onRefresh={refreshTick} />
             </Suspense>
           </div>
         </div>
 
-        {/* Bottom Section - Full Width */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-          {/* News Panel */}
           <Suspense fallback={<LoadingSkeleton height="h-96" />}>
             <NewsPanel symbol={selectedStock} />
           </Suspense>
 
-          {/* Market Movers */}
           <Suspense fallback={<LoadingSkeleton height="h-96" />}>
             <MarketMovers />
           </Suspense>
         </div>
       </div>
 
-      {/* User Profile Modal */}
       {showProfile && (
-        <UserProfile 
-          user={currentUser} 
-          onClose={() => setShowProfile(false)} 
+        <UserProfile
+          user={currentUser}
+          onUserUpdated={setCurrentUser}
+          onClose={() => setShowProfile(false)}
         />
       )}
     </div>
